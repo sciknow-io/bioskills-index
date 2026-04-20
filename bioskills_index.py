@@ -906,7 +906,9 @@ def cmd_list_skills(args):
                     fetch {{
                         "id": $s.id, "name": $s.name, "type": $s.bsi-type,
                         "status": $s.bsi-status, "source_repo": $s.bsi-source-repo,
-                        "cluster_label": $s.bsi-cluster-label
+                        "cluster_label": $s.bsi-cluster-label,
+                        "cluster_id": $s.bsi-cluster-id,
+                        "umap_x": $s.bsi-umap-x, "umap_y": $s.bsi-umap-y
                     }};
                 '''
                 r = list(tx.query(q).resolve())
@@ -941,7 +943,9 @@ def cmd_list_skills(args):
                 "type": $s.bsi-type,
                 "status": $s.bsi-status,
                 "source_repo": $s.bsi-source-repo,
-                "cluster_label": $s.bsi-cluster-label
+                "cluster_label": $s.bsi-cluster-label,
+                "cluster_id": $s.bsi-cluster-id,
+                "umap_x": $s.bsi-umap-x, "umap_y": $s.bsi-umap-y
             }};
         '''
         results = list(tx.query(q).resolve())
