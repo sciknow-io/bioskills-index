@@ -1101,19 +1101,55 @@ def cmd_embed_and_project(args):
         cache[sid]["cluster_id"] = int(labels[i])
     save_embeddings_cache(cache)
 
+    # 6b. Compute cluster labels from dominant EDAM topic per cluster
+    driver = get_driver()
+    cluster_labels: dict[int, str] = {}
+    unique_clusters = sorted(set(int(l) for l in labels) - {-1})
+    for cid in unique_clusters:
+        member_ids = [skill_ids_for_umap[i] for i, l in enumerate(labels) if int(l) == cid]
+        # Query dominant EDAM topic across all members
+        topic_counts: dict[str, int] = {}
+        for sid in member_ids:
+            s_esc = escape_string(sid)
+            with driver.transaction(TYPEDB_DATABASE, TransactionType.READ) as tx:
+                q = f'''
+                    match
+                        $s isa bioskill, has id "{s_esc}";
+                        (bsi-skill: $s, bsi-bio-topic: $t) isa bsi-covers-topic;
+                        $t has name $tn;
+                    fetch {{ "topic": $tn }};
+                '''
+                try:
+                    results = list(tx.query(q).resolve())
+                    for r in results:
+                        tn = r.get("topic", "")
+                        if tn:
+                            topic_counts[tn] = topic_counts.get(tn, 0) + 1
+                except Exception:
+                    pass
+        if topic_counts:
+            dominant = max(topic_counts, key=lambda k: topic_counts[k])
+            cluster_labels[cid] = dominant
+        else:
+            cluster_labels[cid] = f"Cluster {cid}"
+    for i, sid in enumerate(skill_ids_for_umap):
+        cid = int(labels[i])
+        cache[sid]["cluster_label"] = cluster_labels.get(cid, "")
+    save_embeddings_cache(cache)
+
     # 7. Update TypeDB coords in batches of 50
     BATCH = 50
     updated = 0
-    driver = get_driver()
     for i in range(0, len(skill_ids_for_umap), BATCH):
         batch_ids = skill_ids_for_umap[i:i + BATCH]
         with driver.transaction(TYPEDB_DATABASE, TransactionType.WRITE) as tx:
             for sid in batch_ids:
                 c = cache[sid]
                 x, y, cid = c["umap_x"], c["umap_y"], c["cluster_id"]
+                clabel = escape_string(c.get("cluster_label", ""))
                 s_esc = escape_string(sid)
                 # Delete old coords (TypeDB 3.x delete-has pattern)
-                for attr in ["bsi-umap-x", "bsi-umap-y", "bsi-cluster-id"]:
+                for attr in ["bsi-umap-x", "bsi-umap-y", "bsi-cluster-id", "bsi-cluster-label"]:
                     del_q = f'match $s isa bioskill, has id "{s_esc}", has {attr} $v; delete has $v of $s;'
                     try:
                         tx.query(del_q).resolve()
@@ -1121,7 +1157,8 @@ def cmd_embed_and_project(args):
                         pass
                 ins_q = f'''
                     match $s isa bioskill, has id "{s_esc}";
-                    insert $s has bsi-umap-x {x}, has bsi-umap-y {y}, has bsi-cluster-id {cid};
+                    insert $s has bsi-umap-x {x}, has bsi-umap-y {y},
+                               has bsi-cluster-id {cid}, has bsi-cluster-label "{clabel}";
                 '''
                 tx.query(ins_q).resolve()
                 updated += 1
