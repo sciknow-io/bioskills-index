@@ -1376,13 +1376,13 @@ def _discover_typedb_investigation(source: dict, index_id: str, dry_run: bool) -
     # Deduplicate by name
     existing_names = _get_existing_skill_names(index_id)
     added = 0
-    for sys in systems:
-        name = sys.get("name", "")
+    for system in systems:
+        name = system.get("name", "")
         if name in existing_names:
             continue
-        github_url = sys.get("github_url", "") or ""
-        url = sys.get("url", "") or ""
-        desc = sys.get("description", "") or ""
+        github_url = system.get("github_url", "") or ""
+        url = system.get("url", "") or ""
+        desc = system.get("description", "") or ""
         # Create add_skill args-like object
         class FakeArgs:
             pass
